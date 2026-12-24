@@ -18,6 +18,7 @@ import {
 	Quote,
 	DisplayCode,
 	split_display,
+	split_lists,
 } from "./display";
 import {
 	Wikilink,
@@ -32,12 +33,11 @@ import {
 } from "./wikilinks";
 import {
 	split_inline,
+	split_styles,
 	ExplicitRef,
 	Text,
-	Emphasis,
 	DoubleQuotes,
 	SingleQuotes,
-	Strong,
 	InlineMath,
 	InlineCode,
 } from "./inline";
@@ -461,52 +461,21 @@ export function parse_after_headers(
 		BlankLine.get_regexp(),
 		settings,
 	); // BlankLine must be before the lists. They deliminate the lists.
-	if (!settings.prioritize_lists) {
-		new_display = split_display<DisplayMath>(
-			new_display,
-			DisplayMath.build_from_match,
-			DisplayMath.get_regexp(),
-			settings,
-		);
-	}
-	new_display = split_display<NumberedList>( // Lists parse until the end of the string. What limits them is the presence of other elements in front of them.
-		new_display,
-		NumberedList.build_from_match,
-		NumberedList.get_regexp(),
-		settings,
-	);
+	// Lists before display math, so that an equation does not cut a list in two.
+	new_display = split_lists(new_display);
 	for (const elt of new_display) {
-		if (elt instanceof NumberedList) {
-			const new_content: node[][] = [];
-			for (const e of elt.content) {
-				new_content.push(parse_after_headers(e, settings));
-			}
-			elt.content = new_content;
+		if (elt instanceof NumberedList || elt instanceof UnorderedList) {
+			elt.content = elt.content.map((e) =>
+				parse_after_headers(e, settings),
+			);
 		}
 	}
-	new_display = split_display<UnorderedList>(
+	new_display = split_display<DisplayMath>(
 		new_display,
-		UnorderedList.build_from_match,
-		UnorderedList.get_regexp(),
+		DisplayMath.build_from_match,
+		DisplayMath.get_regexp(),
 		settings,
 	);
-	for (const elt of new_display) {
-		if (elt instanceof UnorderedList) {
-			const new_content: node[][] = [];
-			for (const e of elt.content) {
-				new_content.push(parse_after_headers(e, settings));
-			}
-			elt.content = new_content;
-		}
-	}
-	if (settings.prioritize_lists) {
-		new_display = split_display<DisplayMath>(
-			new_display,
-			DisplayMath.build_from_match,
-			DisplayMath.get_regexp(),
-			settings,
-		);
-	}
 	return new_display;
 }
 
@@ -661,18 +630,7 @@ export function parse_inline(
 		SingleQuotes.build_from_match,
 		settings,
 	);
-	inline_arr = split_inline<Strong>(
-		inline_arr,
-		Strong.get_regexp(),
-		Strong.build_from_match,
-		settings,
-	);
-	inline_arr = split_inline<Emphasis>(
-		inline_arr,
-		Emphasis.get_regexp(),
-		Emphasis.build_from_match,
-		settings,
-	);
+	inline_arr = split_styles(inline_arr, settings);
 	inline_arr = split_inline<InlineCode>(
 		inline_arr,
 		InlineCode.get_regexp(),

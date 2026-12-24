@@ -305,29 +305,86 @@ export class Quote implements node {
 	}
 }
 
+// A list item marker at the start of a line: "1. ", "- ", "+ " or "* ".
+const LIST_MARKER = /^([ \t]*)(\d+\.|[-+*]) /gm;
+
+/**
+ * Split paragraphs into lists and the text around them. Nothing is discarded:
+ * apart from the markers, every character ends up in some node. An item runs
+ * until the next marker at its own indentation; deeper markers stay inside it,
+ * to be parsed as a sublist. A numbered list starts at "1. ".
+ */
+export function split_lists(display_elts: node[]): node[] {
+	const new_display: node[] = [];
+	for (const elt of display_elts) {
+		if (elt instanceof Paragraph) {
+			new_display.push(
+				...split_text_into_lists((elt.elements[0] as Text).content),
+			);
+		} else {
+			new_display.push(elt);
+		}
+	}
+	return new_display;
+}
+
+function split_text_into_lists(text: string): node[] {
+	// Lines of a display equation may start with "-" or "+": not markers.
+	const masked = text.replace(/\$\$[\s\S]*?\$\$/g, (math) =>
+		math.replace(/[^\n]/g, "x"),
+	);
+	const markers = [];
+	const marker = new RegExp(LIST_MARKER); // a copy: exec keeps state
+	let match: RegExpExecArray | null;
+	while ((match = marker.exec(masked)) !== null) {
+		const ordered = match[2].endsWith(".");
+		markers.push({
+			start: match.index,
+			end: match.index + match[0].length,
+			indent: match[1].replace(/\t/g, "    ").length,
+			ordered: ordered,
+			starts_list: !ordered || match[2] === "1.",
+		});
+	}
+	const paragraph = (chunk: string): node[] =>
+		chunk.trim() === ""
+			? []
+			: [new Paragraph([new Text(strip_newlines(chunk))])];
+
+	const first = markers.findIndex((m) => m.starts_list);
+	if (first === -1) {
+		return paragraph(text);
+	}
+	const head = markers[first];
+	const items = [head];
+	let list_end = text.length;
+	for (const m of markers.slice(first + 1)) {
+		if (m.indent >= head.indent + 2) {
+			continue; // part of a sublist
+		}
+		if (m.ordered === head.ordered) {
+			items.push(m);
+		} else if (m.ordered && m.starts_list) {
+			list_end = m.start; // a numbered list ends a bulleted one
+			break;
+		} // else: bullets under a numbered item belong to that item
+	}
+	const content = items.map((item, i) => {
+		const item_end = i + 1 < items.length ? items[i + 1].start : list_end;
+		const item_text = text.slice(item.end, item_end).replace(/\s+$/, "");
+		return [new Paragraph([new Text(item_text)])] as node[];
+	});
+	return [
+		...paragraph(text.slice(0, head.start)),
+		head.ordered ? new NumberedList(content) : new UnorderedList(content),
+		...split_text_into_lists(text.slice(list_end)),
+	];
+}
+
 export class NumberedList implements node {
 	content: node[][];
-
-	static get_regexp(): RegExp {
-		return /(?<=^|\n)[ \t]*?1\. (.*?)(?:2\. (.*?))?(?:3\. (.*?))?(?:4\. (.*?))?(?:5\. (.*?))?(?:6\. (.*?))?(?:7\. (.*?))?(?:8\. (.*?))?(?:9\. (.*?))?(?:10\. (.*?))?(?:11\. (.*?))?(?:12\. (.*?))?(?:13\. (.*?))?(?:14\. (.*?))?(?:15\. (.*?))?(?:16\. (.*?))?(?:17\. (.*?))?(?:18\. (.*?))?(?:19\. (.*?))?(?:20\. (.*?))?$/gs;
-	}
 	constructor(content: node[][]) {
 		this.content = content;
-	}
-	static build_from_match(
-		regexmatch: RegExpMatchArray,
-		settings: ExportPluginSettings,
-	): NumberedList {
-		const list_contents: string[] = [];
-		for (const e of regexmatch.slice(1)) {
-			if (e === undefined) {
-				break;
-			}
-			list_contents.push(e);
-		}
-		return new NumberedList(
-			list_contents.map((e) => [new Paragraph([new Text(e)])]),
-		);
 	}
 	async unroll(
 		data: metadata_for_unroll,
@@ -358,27 +415,8 @@ export class NumberedList implements node {
 
 export class UnorderedList implements node {
 	content: node[][];
-	static get_regexp(): RegExp {
-		return /(?<=^|\n)[ \t]*?(?:-|\+|\*) (.*?)(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?(?:\n\s*?(?:-|\+|\*) (.*?))?$/gs;
-	}
-
 	constructor(content: node[][]) {
 		this.content = content;
-	}
-	static build_from_match(
-		regexmatch: RegExpMatchArray,
-		settings: ExportPluginSettings,
-	): UnorderedList {
-		const list_contents: string[] = [];
-		for (const e of regexmatch.slice(1)) {
-			if (e === undefined) {
-				break;
-			}
-			list_contents.push(e);
-		}
-		return new UnorderedList(
-			list_contents.map((e) => [new Paragraph([new Text(e)])]),
-		);
 	}
 	async unroll(
 		data: metadata_for_unroll,

@@ -358,9 +358,10 @@ $$\\sum$$ hi there.`;
 		expect(parse_note(markdown, DEFAULT_SETTINGS).body).toEqual(expected);
 	});
 	test("test parsing lists", async () => {
-		let settings = DEFAULT_SETTINGS;
-		settings.prioritize_lists = true;
-		const result = await get_latex_file_contents("lists", settings);
+		const result = await get_latex_file_contents(
+			"lists",
+			DEFAULT_SETTINGS,
+		);
 		expect(result).toEqual(`\\begin{itemize}
 \\item simple
 \\item unordered
@@ -377,6 +378,38 @@ $$\\sum$$ hi there.`;
 \\item Other
 \\end{itemize}
 \\end{enumerate}
+`);
+	});
+	test("a number followed by a dot inside an item loses no text", async () => {
+		const result = await get_latex_file_contents(
+			"list_numbers_in_text",
+			DEFAULT_SETTINGS,
+		);
+		expect(result).toEqual(`\\begin{enumerate}
+\\item Pages 309--327. From there on, Theorem 3. holds.
+\\item Second
+\\begin{equation*}
+x
+- y
+\\end{equation*}
+continued.
+\\item Third
+\\begin{itemize}
+\\item a
+\\begin{itemize}
+\\item deeper
+\\end{itemize}
+\\item b
+\\end{itemize}
+\\end{enumerate}
+`);
+	});
+	test("bold and italics around inline math", async () => {
+		const result = await get_latex_file_contents(
+			"styled_math",
+			DEFAULT_SETTINGS,
+		);
+		expect(result).toEqual(`\\textbf{Case $x_1 * y_2$.} and \\emph{for all $f^*$} but $a_1$, $b_2$
 `);
 	});
 });

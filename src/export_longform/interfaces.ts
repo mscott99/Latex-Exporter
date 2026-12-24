@@ -19,7 +19,6 @@ export interface ExportPluginSettings {
 	base_output_folder: string;
 	preamble_file: string;
 	bib_file: string;
-	prioritize_lists: boolean;
 	warn_before_overwrite: boolean;
 	default_citation_command: string;
 	overwrite_preamble: boolean;
@@ -38,7 +37,6 @@ export const DEFAULT_SETTINGS: ExportPluginSettings = {
 	base_output_folder: "/",
 	preamble_file: "preamble.sty",
 	bib_file: "bibliography.bib",
-	prioritize_lists: false, // Whether to parse lists or equations first. Lists first allows lists containing display equations, but yields bugs because lines within an equation can easily start with '-'.
 	warn_before_overwrite: true,
 	default_citation_command: "cite",
 	overwrite_preamble: false,

@@ -43,6 +43,73 @@ export function split_inline<ClassObj extends node>(
 	return new_inline;
 }
 
+/**
+ * Bold and italics. They may enclose inline math, which is already split off:
+ * stand each formula in for one private-use character while matching.
+ */
+export function split_styles(
+	inline_arr: node[],
+	settings: ExportPluginSettings,
+): node[] {
+	const formulas: InlineMath[] = [];
+	const masked: node[] = [];
+	for (const elt of inline_arr) {
+		let piece: string;
+		if (elt instanceof InlineMath) {
+			piece = String.fromCharCode(0xf000 + formulas.length);
+			formulas.push(elt);
+		} else if (elt instanceof Text) {
+			piece = elt.content;
+		} else {
+			masked.push(elt);
+			continue;
+		}
+		const last = masked[masked.length - 1];
+		if (last instanceof Text) {
+			last.content += piece;
+		} else {
+			masked.push(new Text(piece));
+		}
+	}
+	let styled = split_inline<Strong>(
+		masked,
+		Strong.get_regexp(),
+		Strong.build_from_match,
+		settings,
+	);
+	styled = split_inline<Emphasis>(
+		styled,
+		Emphasis.get_regexp(),
+		Emphasis.build_from_match,
+		settings,
+	);
+
+	const formula_at = (char: string) =>
+		formulas[char.charCodeAt(0) - 0xf000];
+	const placeholder = /([\uF000-\uF8FF])/;
+	const result: node[] = [];
+	for (const elt of styled) {
+		if (elt instanceof Strong || elt instanceof Emphasis) {
+			elt.content = elt.content.replace(
+				new RegExp(placeholder, "g"),
+				(char) => "$" + formula_at(char).content + "$",
+			);
+			result.push(elt);
+		} else if (elt instanceof Text) {
+			for (const part of elt.content.split(placeholder)) {
+				if (placeholder.test(part)) {
+					result.push(formula_at(part));
+				} else if (part !== "") {
+					result.push(new Text(part));
+				}
+			}
+		} else {
+			result.push(elt);
+		}
+	}
+	return result;
+}
+
 export class ExplicitRef implements node {
 	label: string;
 	constructor(identifier: string, name: string) {

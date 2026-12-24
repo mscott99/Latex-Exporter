@@ -761,19 +761,6 @@ class LatexExportSettingTab extends PluginSettingTab {
 				}),
 		);
 		new Setting(containerEl)
-			.setName("Prioritize lists over equations")
-			.setDesc(
-				"Whether to include display equations in lists, or stop the list and have the equation outside of the list.",
-			)
-			.addToggle((cb) =>
-				cb
-					.setValue(this.plugin.settings.prioritize_lists)
-					.onChange(async (value) => {
-						this.plugin.settings.prioritize_lists = value;
-						await this.plugin.saveSettings();
-					}),
-			);
-		new Setting(containerEl)
 			.setName("Overwrite preamble.sty")
 			.setDesc(
 				"Overwrite the preamble file also if a preamble file is found in the root of the vault.",
